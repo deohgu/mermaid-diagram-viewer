@@ -147,6 +147,33 @@ graph TD;
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            // --- Configuration ---
+            const CONFIG = {
+                // Zoom settings
+                zoom: {
+                    maxScale: 10,
+                    minScale: 0.1,
+                    fitMargin: 0.95, // 5% margin when fitting to screen
+                },
+                
+                // Touch/Trackpad gesture settings
+                touch: {
+                    sensitivity: 0.5, // Lower = less sensitive (0.01 = very slow, 0.1 = slow, 1.0 = normal)
+                    enabled: true, // Set to false to disable custom touch handling
+                },
+                
+                // Animation settings
+                animation: {
+                    duration: 200, // Duration in milliseconds for smooth transitions
+                    easing: 'ease-out', // CSS easing function
+                },
+                
+                // Rendering settings
+                rendering: {
+                    debounceDelay: 300, // Delay in ms before re-rendering diagram
+                }
+            };
+
             // --- Element References ---
             const codeEl = document.getElementById('code');
             const diagramContainer = document.getElementById('diagram-container');
@@ -217,18 +244,44 @@ graph TD;
                         if (svgWidth > 0 && svgHeight > 0) {
                             const scaleX = viewportWidth / svgWidth;
                             const scaleY = viewportHeight / svgHeight;
-                            // Use the smaller scale to ensure the whole diagram fits, and add a 5% margin
-                            initialScale = Math.min(scaleX, scaleY) * 0.95;
+                            // Use the smaller scale to ensure the whole diagram fits, and add margin
+                            initialScale = Math.min(scaleX, scaleY) * CONFIG.zoom.fitMargin;
                         }
                     }
 
                     panzoomInstance = Panzoom(diagramContainer, {
-                        maxScale: 10,
-                        minScale: 0.1,
+                        maxScale: CONFIG.zoom.maxScale,
+                        minScale: CONFIG.zoom.minScale,
                         canvas: true,
-                        startScale: initialScale
+                        startScale: initialScale,
+                        // Disable built-in touch handling to use our custom implementation
+                        touchAction: 'none',
+                        handleStartEvent: (event) => {
+                            // Only handle mouse events, let our custom touch handler deal with touch
+                            return event.type !== 'touchstart' && event.type !== 'touchmove' && event.type !== 'touchend';
+                        }
                     });
-                    diagramViewport.addEventListener('wheel', panzoomInstance.zoomWithWheel);
+                    
+                    // Handle wheel events - distinguish between mouse wheel and trackpad pinch
+                    diagramViewport.addEventListener('wheel', (e) => {
+                        // Check if this is a trackpad pinch gesture (Ctrl+wheel)
+                        if (e.ctrlKey) {
+                            e.preventDefault();
+                            // This is a trackpad pinch gesture - use our custom sensitivity
+                            const sensitivity = CONFIG.touch.sensitivity;
+                            const deltaY = e.deltaY;
+                            const zoomFactor = 1 + (deltaY * sensitivity * -0.01); // Negative to invert direction
+                            const currentScale = panzoomInstance.getScale();
+                            const newScale = currentScale * zoomFactor;
+                            
+                            // Apply the new scale with bounds checking
+                            const boundedScale = Math.max(CONFIG.zoom.minScale, Math.min(CONFIG.zoom.maxScale, newScale));
+                            panzoomInstance.zoom(boundedScale);
+                        } else {
+                            // This is a regular mouse wheel - use default behavior
+                            panzoomInstance.zoomWithWheel(e);
+                        }
+                    });
                     
                 } catch (error) {
                     errorContainer.innerHTML = `<div class="flex items-center px-3 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md"><i data-lucide="alert-triangle" class="w-4 h-4 mr-2 text-red-500"></i><span class="text-red-700 dark:text-red-300">${error.str || error.message}</span></div>`;
@@ -237,7 +290,7 @@ graph TD;
                     // Hide loading indicator
                     loadingIndicator.classList.add('hidden');
                 }
-            }, 300);
+            }, CONFIG.rendering.debounceDelay);
 
             // --- Event Listeners ---
             codeEl.addEventListener('input', renderDiagram);
@@ -255,7 +308,7 @@ graph TD;
                     if (svgWidth > 0 && svgHeight > 0) {
                         const scaleX = viewportWidth / svgWidth;
                         const scaleY = viewportHeight / svgHeight;
-                        const newScale = Math.min(scaleX, scaleY) * 0.95;
+                        const newScale = Math.min(scaleX, scaleY) * CONFIG.zoom.fitMargin;
                         panzoomInstance.reset({ scale: newScale });
                     }
                 }
